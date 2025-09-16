@@ -901,19 +901,22 @@ class Robot(object):
                 # Load gripper controllers
                 assert "gripper" in self.part_controller_config[arm], "Gripper controller config not found!"
                 gripper_name = self.get_gripper_name(arm)
-                self.part_controller_config[gripper_name] = {}
-                self.part_controller_config[gripper_name]["type"] = self.part_controller_config[arm]["gripper"]["type"]
-                self.part_controller_config[gripper_name]["use_action_scaling"] = self.part_controller_config[arm][
-                    "gripper"
-                ].get("use_action_scaling", True)
-                self.part_controller_config[gripper_name]["robot_name"] = self.name
-                self.part_controller_config[gripper_name]["sim"] = self.sim
-                self.part_controller_config[gripper_name]["eef_name"] = self.gripper[arm].important_sites["grip_site"]
-                self.part_controller_config[gripper_name]["part_name"] = gripper_name
-                self.part_controller_config[gripper_name]["naming_prefix"] = self.robot_model.naming_prefix
-                self.part_controller_config[gripper_name]["ndim"] = self.gripper[arm].dof
-                self.part_controller_config[gripper_name]["policy_freq"] = self.control_freq
-                self.part_controller_config[gripper_name]["joint_indexes"] = {
+                # Start from user-provided gripper config to preserve custom keys (e.g., input_type, kp, limits)
+                gripper_cfg_src = self.part_controller_config[arm]["gripper"]
+                gripper_cfg = dict(gripper_cfg_src)
+
+                # Required / default fields
+                gripper_cfg.setdefault("use_action_scaling", True)
+
+                # System-provided fields
+                gripper_cfg["robot_name"] = self.name
+                gripper_cfg["sim"] = self.sim
+                gripper_cfg["eef_name"] = self.gripper[arm].important_sites["grip_site"]
+                gripper_cfg["part_name"] = gripper_name
+                gripper_cfg["naming_prefix"] = self.robot_model.naming_prefix
+                gripper_cfg["ndim"] = self.gripper[arm].dof
+                gripper_cfg["policy_freq"] = self.control_freq
+                gripper_cfg["joint_indexes"] = {
                     "joints": self._ref_joints_indexes_dict[gripper_name],
                     "actuators": self._ref_joint_gripper_actuator_indexes[arm],
                     "qpos": self._ref_gripper_joint_pos_indexes[arm],
@@ -921,8 +924,10 @@ class Robot(object):
                 }
                 low = self.sim.model.actuator_ctrlrange[self._ref_joint_gripper_actuator_indexes[arm], 0]
                 high = self.sim.model.actuator_ctrlrange[self._ref_joint_gripper_actuator_indexes[arm], 1]
+                gripper_cfg["actuator_range"] = (low, high)
 
-                self.part_controller_config[gripper_name]["actuator_range"] = (low, high)
+                # Save back
+                self.part_controller_config[gripper_name] = gripper_cfg
 
     def enable_parts(self, right=True, left=True):
         self._enabled_parts = {
