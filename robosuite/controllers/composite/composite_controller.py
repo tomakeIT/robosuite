@@ -88,7 +88,11 @@ class CompositeController:
         last_idx = 0
         for part_name, controller in self.part_controllers.items():
             if part_name in self.grippers.keys():
-                last_idx += self.grippers[part_name].dof
+                # If gripper is controlled by a JOINT_POSITION controller, use its control_dim
+                if getattr(controller, "name", "") == "JOINT_POSITION":
+                    last_idx += controller.control_dim
+                else:
+                    last_idx += self.grippers[part_name].dof
             else:
                 last_idx += controller.control_dim
             self._action_split_indexes[part_name] = (previous_idx, last_idx)
@@ -99,7 +103,9 @@ class CompositeController:
             start_idx, end_idx = self._action_split_indexes[part_name]
             action = all_action[start_idx:end_idx]
             if part_name in self.grippers.keys():
-                action = self.grippers[part_name].format_action(action)
+                # For JOINT_POSITION gripper controllers, pass action through (continuous)
+                if getattr(controller, "name", "") != "JOINT_POSITION":
+                    action = self.grippers[part_name].format_action(action)
             controller.set_goal(action)
 
     def reset(self):
@@ -161,8 +167,13 @@ class CompositeController:
         for part_name, controller in self.part_controllers.items():
             if part_name not in self.arms:
                 if part_name in self.grippers.keys():
-                    low_g, high_g = ([-1] * self.grippers[part_name].dof, [1] * self.grippers[part_name].dof)
-                    low, high = np.concatenate([low, low_g]), np.concatenate([high, high_g])
+                    # Use controller limits for JOINT_POSITION, else default [-1, 1] per gripper dof
+                    if getattr(controller, "name", "") == "JOINT_POSITION":
+                        low_c, high_c = controller.control_limits
+                        low, high = np.concatenate([low, low_c]), np.concatenate([high, high_c])
+                    else:
+                        low_g, high_g = ([-1] * self.grippers[part_name].dof, [1] * self.grippers[part_name].dof)
+                        low, high = np.concatenate([low, low_g]), np.concatenate([high, high_g])
                 else:
                     control_dim = controller.control_dim
                     low_c, high_c = ([-1] * control_dim, [1] * control_dim)
